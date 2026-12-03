@@ -35,8 +35,9 @@ Cada plantilla ya existe como **esqueleto funcional**: muestra todos los datos y
 | 1.5 Confirmar compra | `GET/POST /carrito/confirmar` | `carrito/confirmar.html` |
 | 1.6 Compra registrada | `GET /compra-exito` | `carrito/compra-exito.html` |
 
-**`/tienda`** filtra por parámetros GET, todos opcionales: `q`, `categoria`, `coleccion`, `impacto` (`ABRIGO`/`ARBOL`), `disponibles=true`, `orden` (`DESTACADOS`, `PRECIO_ASC`, `PRECIO_DESC`, `NOMBRE`).
-Modelo: `productos` (List<TarjetaProducto>, se pintan con `fragments/product-card :: card`), `total`, `filtro` (con `hayFiltros()`, `soloDisponibles()` y `ordenEfectivo()`), `categorias`, `colecciones`, `compromisos`, `ordenes`.
+**`/tienda`** filtra por parámetros GET, todos opcionales: `q`, `categoria`, `coleccion`, `impacto` (`ABRIGO`/`ARBOL`), `disponibles=true`, `orden` (`DESTACADOS`, `PRECIO_ASC`, `PRECIO_DESC`, `NOMBRE`), `pagina` (desde 1) y `porPagina` (`6`, `12` o `18`; por defecto 12). Valores fuera de rango se corrigen, no fallan.
+Modelo: `pagina` (`PaginaCatalogo`: `productos` de esa página, que se pintan con `fragments/product-card :: card`; `pagina`, `porPagina`, `totalProductos`, `totalPaginas`, `desde()`, `hasta()`, `hayAnterior()`, `haySiguiente()`, `vacia()` y `numeros()`, donde un 0 es un salto "…"), `tamanosPagina`, `filtro` (con `hayFiltros()`, `soloDisponibles()` y `ordenEfectivo()`), `categorias`, `colecciones`, `compromisos`, `ordenes`.
+Con la cabecera `X-Hoseg-Parcial` devuelve solo el fragmento `tienda/lista :: resultados` (lo usa `tienda.js` para filtrar y paginar sin recargar); ese fragmento solo usa `pagina`, `tamanosPagina` y `filtro`.
 
 **`/tienda/{codigo}`**: el código de cualquier talla abre el modelo completo.
 - `producto` (DetalleProducto): `nombre`, `categoria`, `coleccion`, `descripcion`, `urlImagen`, `precioDesde`, `tipoCompromiso`, `disponible`, `sinTallas` (café y accesorios: sin selector), `codigoElegido`, `relacionados`.
@@ -48,7 +49,8 @@ Modelo: `productos` (List<TarjetaProducto>, se pintan con `fragments/product-car
 - `yaReseno`: si es true, el mismo formulario edita la reseña existente.
 
 Formularios:
-- **Agregar:** `POST /carrito/agregar` con `codigo` (la talla elegida) y `cantidad`.
+- **Agregar:** `POST /carrito/agregar` con `codigo` (la talla elegida) y `cantidad`. Sin JavaScript vuelve a la ficha (`/tienda/{codigo}`) con flash `exito` o `error`; ya no lleva al carrito.
+  Con la cabecera `X-Hoseg-Parcial` (lo usa `carrito.js`, desde el detalle y desde el botón "Agregar" de las tarjetas) responde JSON `RespuestaCarrito` (`ok`, `mensaje`, `unidades`): 200 si se agregó, 409 si el producto ya no se vende o está agotado. Los POST sin formulario toman el token CSRF de `<meta name="_csrf">` del layout.
 - **Reseñar:** `POST /tienda/{codigo}/resenas` con `calificacion` (1 a 5), `titulo` y `comentario` (10 a 1000 caracteres). Al terminar vuelve a `#resenas` con flash.
 
 **`/carrito`**
@@ -58,6 +60,7 @@ Formularios:
 - `sePuedeConfirmar`.
 
 Acciones: `POST /carrito/actualizar` (`codigo`, `cantidad`; 0 quita la línea) y `POST /carrito/quitar` (`codigo`).
+Con la cabecera `X-Hoseg-Parcial` (lo usa `carrito.js`) devuelven solo el fragmento `carrito/carrito :: contenido`, ya recalculado, en vez de redirigir; `data-unidades` lleva el contador del navbar y `data-vacio` si quedó vacío.
 
 **`/carrito/confirmar`**
 - Recibe lo mismo que el carrito, y además:
@@ -168,7 +171,9 @@ Se entra con los usuarios **ADMINISTRADOR** del escritorio (tabla `usuario`), co
 - **Panel:** solo consulta, **sin botones de confirmar ni anular** (eso es del escritorio).
   - `desde` y `hasta`: por defecto, del 1 del mes a hoy.
   - `indicadores`: `pedidosHoy`, `pendientesDePago`, `montoVendido`, `impactoGenerado`, `mensajesNuevos`, `reclamosSinResponder`.
-  - `pedidos`: `codigoComprobante`, `cliente`, `fecha`, `total`, `costoEnvio`, `estado`, `tipoEnvio`, `estadoEnvio`.
+  - `graficos` (GraficosPanel): `fechas` y `ventas` (hasta 7 días con ventas pagadas, hora de Lima), `ticketPromedio`, `pagados`, `pendientes`, `anulados`, `delivery`, `recojo`, `entregados`, `enProceso`. La vista lo deja como JSON en `#datos-graficos`.
+  - **En vivo:** `panel-charts.js` consulta `GET /admin/panel/datos?desde=…&hasta=…` (JSON `DatosPanel`: las cifras de las tarjetas, `impacto` como texto y `graficos`) cada 15 s y actualiza tarjetas `[data-kpi]` y gráficos con animación, sin recargar. Se pausa con la pestaña oculta.
+  - La tabla de pedidos (`pedidos`: `codigoComprobante`, `cliente`, `fecha`, `total`, `costoEnvio`, `estado`, `tipoEnvio`, `estadoEnvio`) está en `/admin/pedidos`.
 - **Catálogo:** `productos` (una fila por talla, con el stock en solo lectura), `destacados`, `maxDestacados` (8) y `vistaPrevia` (el carrusel).
   - `POST /admin/catalogo/{codigo}/visible?visible=…` cambia la visibilidad por talla.
   - `POST /admin/catalogo/{codigo}/destacado?destacado=…` marca o desmarca el modelo entero. Al pasar de 8 vuelve con flash `error`.
